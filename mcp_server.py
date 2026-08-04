@@ -9,13 +9,7 @@ load_dotenv()
 truststore.inject_into_ssl()
 
 SCOPES = [
-    "user-read-currently-playing",
-    "user-read-playback-state",
-    "user-modify-playback-state",
-    "playlist-modify-public",
-    "playlist-modify-private",
     "user-library-read",
-    "user-library-modify",
     "user-top-read"
 ]
 
@@ -45,7 +39,6 @@ mcp = FastMCP(
 
     Available Capabilities:
     - Search Spotify tracks by song name, artist, or keywords.
-    - Save tracks to the user's Spotify Liked Songs library.
     - Retrieve the user's most-listened-to tracks over different time ranges.
     """
 )
@@ -70,17 +63,6 @@ def search_track(query: str, limit: int = 5) -> list[dict]:
     ]
 
     return track_results
-
-@mcp.tool()
-def add_to_library(track_uri: str) -> dict:
-
-    sp = get_spotify_client()
-    track_id = track_uri.split(":")[-1]
-    sp.current_user_saved_tracks_add([track_uri])
-
-    saved_confirmation = {"status": "saved", "uri": track_uri}
-
-    return saved_confirmation
 
 @mcp.tool()
 def get_top_tracks(time_range: str = "medium_term", limit: int = 10) -> list[dict]:
