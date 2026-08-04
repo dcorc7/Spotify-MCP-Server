@@ -232,9 +232,6 @@ def render_agent_response(final_text, trace):
             with st.expander(f"{tool} result"):
                 st.json(output)
 
-if "mcp_process" not in st.session_state:
-    st.session_state.mcp_process = None
-
 def start_mcp_server():
     if st.session_state.mcp_process is None or st.session_state.mcp_process.poll() is not None:
         st.session_state.mcp_process = subprocess.Popen(
@@ -256,6 +253,10 @@ def stop_mcp_server():
 def is_mcp_running():
     proc = st.session_state.mcp_process
     return proc is not None and proc.poll() is None
+
+if "mcp_process" not in st.session_state:
+    st.session_state.mcp_process = None
+    stop_mcp_server()
 
 st.set_page_config(page_title="Spotify MCP Server", layout="centered")
 st.title("Spotify MCP Server")
