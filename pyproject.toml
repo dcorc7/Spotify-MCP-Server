@@ -1,0 +1,16 @@
+[project]
+name="spotify-mcp"
+version = "0.1.0"
+description = "FastMCP Spotify server and Streamlit agent demo"
+requires-python = ">=3.10"
+dependencies = [
+    "fastmcp>=2.0.0",
+    "spotipy>=2.24.0",
+    "streamlit>=1.35.0",
+    "python-dotenv>=1.0.0",
+    "google-genai>=2.11.0",
+    "truststore>=0.10.4"
+]
+
+# Activate venv:
+# .venv\Scripts\Activate.ps1
