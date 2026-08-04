@@ -259,7 +259,7 @@ def is_mcp_running():
 
 st.set_page_config(page_title="Spotify MCP Server", layout="centered")
 st.title("Spotify MCP Server")
-st.caption("LLM decides what Spotify tool to call, calls it within a local FastMCP server, thendisplays the results.")
+st.caption("LLM decides what Spotify tool to call, calls it within a local FastMCP server, then displays the results.")
 
 if not os.getenv("GEMINI_API_KEY"):
     st.warning("No Gemini key found in environment")
