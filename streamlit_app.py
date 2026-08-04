@@ -9,8 +9,10 @@ from fastmcp import Client
 from google import genai
 from google.genai import types
 
+import atexit
 import subprocess
 import sys
+import socket
 
 truststore.inject_into_ssl()
 
@@ -232,31 +234,28 @@ def render_agent_response(final_text, trace):
             with st.expander(f"{tool} result"):
                 st.json(output)
 
-def start_mcp_server():
-    if st.session_state.mcp_process is None or st.session_state.mcp_process.poll() is not None:
-        st.session_state.mcp_process = subprocess.Popen(
-            [sys.executable, "mcp_server.py"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-
-def stop_mcp_server():
-    proc = st.session_state.mcp_process
-    if proc is not None and proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-    st.session_state.mcp_process = None
+MCP_PORT = 8000
 
 def is_mcp_running():
-    proc = st.session_state.mcp_process
-    return proc is not None and proc.poll() is None
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.3)
+        return s.connect_ex(("127.0.0.1", MCP_PORT)) == 0
+
+def start_mcp_server():
+    if is_mcp_running():
+        return None
+    proc = subprocess.Popen(
+        [sys.executable, "mcp_server.py"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    return proc
 
 if "mcp_process" not in st.session_state:
-    st.session_state.mcp_process = None
-    stop_mcp_server()
+    st.session_state.mcp_process = start_mcp_server()
+
+    if st.session_state.mcp_process is not None:
+        atexit.register(st.session_state.mcp_process.terminate)
 
 st.set_page_config(page_title="Spotify MCP Server", layout="centered")
 st.title("Spotify MCP Server")
@@ -265,23 +264,12 @@ st.caption("LLM decides what Spotify tool to call, calls it within a local FastM
 if not os.getenv("GEMINI_API_KEY"):
     st.warning("No Gemini key found in environment")
 
-status_col, start_col, stop_col = st.columns([3, 1, 1])
 
-with status_col:
-    if is_mcp_running():
-        st.success("**MCP Server: Running**")
-    else:
-        st.error("**MCP Server: Stopped**")
+if is_mcp_running():
+    st.success("**MCP Server: Running**")
+else:
+    st.error("**MCP Server: Stopped**")
 
-with start_col:
-    if st.button("Start Server", disabled=is_mcp_running()):
-        start_mcp_server()
-        st.rerun()
-
-with stop_col:
-    if st.button("Stop Server", disabled=not is_mcp_running()):
-        stop_mcp_server()
-        st.rerun()
 
 tab1, tab2 = st.tabs(["Agentic Tools Calls", "Manual Tools Calls"])
 
