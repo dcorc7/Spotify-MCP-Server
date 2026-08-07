@@ -83,11 +83,11 @@ async def _get_gemini_tools(client):
 
 SYSTEM_PROMPT = """
 You are a Spotify assistant for a live MCP demonstration
-
+ 
 You can use tools to:
 - Search Spotify tracks by song name, artist, or keywords.
 - Retrieve the user's most-listened-to tracks over different time ranges.
-
+ 
 Tool usage rules:
 - Never invent Spotofy track URIs, IDs, artist, or song information.
 - Always use serach_track before add_to_library. Only save tracks using URIs 
@@ -98,7 +98,7 @@ Tool usage rules:
   Spotify recommendation or global chart tool.
 - Do not claim to perform actions that are unavailable, such as playing music,
   controlling playback, managing playlist, or browsing Spotify charts.
-
+ 
 Response style:
 - Keep responses conversational and concise.
 - If a tool call fails, explain the likely issue in simple terms.
@@ -176,13 +176,13 @@ async def run_agent(user_query: str, max_turns: int = 5):
 def render_search_results(results):
     st.subheader("Search Results")
 
-    header_cols = st.columns([1, 4, 1])
+    header_cols = st.columns([1, 4, 1], vertical_alignment="bottom")
 
     with header_cols[0]:
-        st.write("**Track**")
+        st.write("**Album**")
 
     with header_cols[1]:
-        st.write("**Album**")
+        st.write("**Track**")
 
     with header_cols[2]:
         st.write("**Duration**")
@@ -190,7 +190,7 @@ def render_search_results(results):
     st.divider()
 
     for track in results:
-        cols = st.columns([1, 4, 1])
+        cols = st.columns([1, 4, 1], vertical_alignment="center")
 
         with cols[0]:
             if track.get("album_art"):
@@ -214,22 +214,134 @@ def render_search_results(results):
 def render_top_tracks(results):
     st.subheader("Your Top Tracks:")
 
-    for idx, track in enumerate(results, 1):
-        st.write(f"{idx}. **{track['name']}** - {track['artist']}")
+    header_cols = st.columns([1, 1, 4, 1], vertical_alignment="bottom")
 
+    with header_cols[0]:
+        st.write("**#**")
+
+    with header_cols[1]:
+        st.write("**Album**")
+
+    with header_cols[2]:
+        st.write("**Track**")
+
+    with header_cols[3]:
+        st.write("**Duration**")
+
+    st.divider()
+
+    for idx, track in enumerate(results):
+        cols = st.columns([1, 1, 4, 1], vertical_alignment="center")
+
+        with cols[0]:
+            st.write(f"**{idx + 1}**")
+
+        with cols[1]:
+            if track.get("album_art"):
+                st.image(
+                    track["album_art"],
+                    width=80
+                )
+
+        with cols[2]:
+            st.markdown(f"**{track['name']}**")
+            st.caption(track["artist"])
+            st.caption(track["uri"])
+
+        with cols[3]:
+            duration = track.get("duration_ms", 0)
+            minutes = duration // 60000
+            seconds = (duration % 60000) // 1000
+
+            st.write(f"{minutes}:{seconds:02d}")
+ 
+ 
+def render_artist_info(result):
+    st.subheader("Artist Info")
+ 
+    if result.get("error"):
+        st.warning(result["error"])
+        return
+ 
+    cols = st.columns([1, 3], vertical_alignment="center")
+ 
+    with cols[0]:
+        if result.get("image"):
+            st.image(
+                result["image"],
+                width=140
+            )
+ 
+    with cols[1]:
+        st.markdown(f"**{result['name']}**")
+        st.caption(result["uri"])
+ 
+ 
+def render_album_tracks(results):
+    st.subheader("Album Tracklist")
+ 
+    if results and isinstance(results[0], dict) and results[0].get("error"):
+        st.warning(results[0]["error"])
+        return
+ 
+    header_cols = st.columns([1, 4, 1, 1], vertical_alignment="bottom")
+ 
+    with header_cols[0]:
+        st.write("**#**")
+ 
+    with header_cols[1]:
+        st.write("**Track**")
+ 
+    with header_cols[2]:
+        st.write("**Duration**")
+ 
+    with header_cols[3]:
+        st.write("**Explicit**")
+ 
+    st.divider()
+ 
+    for track in results:
+        cols = st.columns([1, 4, 1, 1], vertical_alignment="center")
+ 
+        with cols[0]:
+            st.write(track["track_number"])
+ 
+        with cols[1]:
+            st.markdown(f"**{track['name']}**")
+            st.caption(track["artist"])
+            st.caption(track["uri"])
+ 
+        with cols[2]:
+            duration = track.get("duration_ms", 0)
+            minutes = duration // 60000
+            seconds = (duration % 60000) // 1000
+ 
+            st.write(f"{minutes}:{seconds:02d}")
+ 
+        with cols[3]:
+            st.write("🅴" if track.get("explicit") else "—")
+ 
+ 
 def render_agent_response(final_text, trace):
     st.markdown(final_text)
-
+ 
     for step in trace:
         tool = step["tool"]
         output = step["output"]
-
+ 
         if tool == "search_track":
             render_search_results(output)
-
+ 
         elif tool == "get_top_tracks":
             render_top_tracks(output)
 
+ 
+        elif tool == "get_artist_info":
+            render_artist_info(output)
+ 
+        elif tool == "get_album_tracks":
+            render_album_tracks(output)
+ 
         else:
             with st.expander(f"{tool} result"):
                 st.json(output)
@@ -276,6 +388,17 @@ tab1, tab2 = st.tabs(["Agentic Tools Calls", "Manual Tools Calls"])
 
 with tab1:
     st.subheader("Ask the Spotify Agent")
+
+    st.write("""
+    This server interacts with a user's personal Spotify account and
+    Spotify's public catalog data.
+ 
+    Available Capabilities:
+    - Search Spotify tracks by song name, artist, or keywords.
+    - Retrieve the user's most-listened-to tracks over different time ranges.
+    - Look up artists.
+    - Search for an album and retrieve its full tracklist.
+    """)
 
     user_query = st.text_input("Your Request:", key="agent_query")
 
