@@ -346,6 +346,145 @@ def render_agent_response(final_text, trace):
             with st.expander(f"{tool} result"):
                 st.json(output)
 
+def render_manual_tool_result(tool_name, output):
+    """Reuse the same renderers as the agentic tab when the tool is recognized,
+    otherwise fall back to raw JSON."""
+    st.markdown("**Result:**")
+ 
+    if tool_name == "search_track":
+        render_search_results(output)
+    elif tool_name == "get_top_tracks":
+        render_top_tracks(output)
+    elif tool_name == "get_artist_info":
+        render_artist_info(output)
+    elif tool_name == "get_album_tracks":
+        render_album_tracks(output)
+    else:
+        st.json(output)
+ 
+ 
+def render_manual_tool_input(field_name, field_schema, required, key_prefix):
+    """Render a single Streamlit input widget for one property in a tool's
+    input schema, based on its declared JSON schema type."""
+    field_type = field_schema.get("type", "string")
+    is_required = field_name in required
+    label = f"{field_name} *" if is_required else field_name
+    help_text = field_schema.get("description")
+    widget_key = f"{key_prefix}_{field_name}"
+ 
+    enum_values = field_schema.get("enum")
+    if enum_values:
+        options = ["— none —"] + list(enum_values) if not is_required else list(enum_values)
+        choice = st.selectbox(label, options, help=help_text, key=widget_key)
+        return None if choice == "— none —" else choice
+ 
+    if field_type == "integer":
+        return st.number_input(label, value=0, step=1, format="%d", help=help_text, key=widget_key)
+ 
+    if field_type == "number":
+        return st.number_input(label, value=0.0, help=help_text, key=widget_key)
+ 
+    if field_type == "boolean":
+        return st.checkbox(label, help=help_text, key=widget_key)
+ 
+    if field_type == "array":
+        raw = st.text_input(f"{label} (comma-separated)", help=help_text, key=widget_key)
+        return [v.strip() for v in raw.split(",") if v.strip()]
+ 
+    # default: string / anything else
+    return st.text_input(label, help=help_text, key=widget_key)
+ 
+ 
+def render_manual_tools_tab():
+    st.subheader("Manual Tool Testing")
+    st.caption("Call individual MCP tools directly, without the LLM")
+ 
+    if not is_mcp_running():
+        st.info("Start the MCP server to browse and call tools.")
+        return
+ 
+    if "mcp_tools" not in st.session_state:
+        try:
+            st.session_state.mcp_tools = run_async(_list_tools())
+        except Exception as e:
+            st.session_state.mcp_tools = []
+            st.error(f"Failed to list tools: {e}")
+ 
+    if st.button("🔄 Refresh tool list"):
+        try:
+            st.session_state.mcp_tools = run_async(_list_tools())
+        except Exception as e:
+            st.error(f"Failed to refresh tools: {e}")
+ 
+    tools = st.session_state.mcp_tools
+ 
+    if not tools:
+        st.warning("No tools available from the MCP server.")
+        return
+ 
+    tool_by_name = {t.name: t for t in tools}
+    selected_name = st.selectbox("Select a tool", list(tool_by_name.keys()), key="manual_tool_select")
+    selected_tool = tool_by_name[selected_name]
+ 
+    input_schema = clean_schema(selected_tool.inputSchema) or {}
+    output_schema = clean_schema(getattr(selected_tool, "outputSchema", None))
+ 
+    # --- Name & description ---
+    st.markdown(f"### {selected_tool.name}")
+    st.write(selected_tool.description or "_No description provided._")
+ 
+    # --- Input / output schema ---
+    schema_cols = st.columns(2)
+ 
+    with schema_cols[0]:
+        st.markdown("**Input Schema**")
+        st.json(input_schema if input_schema else {"info": "No input parameters."})
+ 
+    with schema_cols[1]:
+        st.markdown("**Output Schema**")
+        st.json(output_schema if output_schema else {"info": "No output schema provided by this tool."})
+ 
+    st.divider()
+ 
+    # --- Dynamic call form built from the input schema ---
+    st.markdown("**Call Tool**")
+ 
+    properties = input_schema.get("properties", {})
+    required = set(input_schema.get("required", []))
+ 
+    tool_inputs = {}
+ 
+    if properties:
+        for field_name, field_schema in properties.items():
+            tool_inputs[field_name] = render_manual_tool_input(
+                field_name, field_schema, required, key_prefix=f"manual_{selected_name}"
+            )
+    else:
+        st.caption("This tool takes no parameters.")
+ 
+    if st.button("▶ Call Tool", key=f"manual_call_{selected_name}", type="primary"):
+        # Drop empty optional fields so we don't send blanks the tool didn't ask for.
+        call_kwargs = {}
+        for field_name, value in tool_inputs.items():
+            is_empty = value in ("", None, [])
+            if field_name not in required and is_empty:
+                continue
+            call_kwargs[field_name] = value
+ 
+        missing_required = [f for f in required if call_kwargs.get(f) in ("", None, [])]
+        if missing_required:
+            st.error(f"Missing required field(s): {', '.join(missing_required)}")
+        else:
+            with st.spinner(f"Calling {selected_name}..."):
+                try:
+                    output = call_tool(selected_name, **call_kwargs)
+                    render_manual_tool_result(selected_name, output)
+ 
+                    with st.expander("Raw output"):
+                        st.json(output)
+                except Exception as e:
+                    st.error(f"Tool call failed: {e}")
+
 MCP_PORT = 8000
 
 def is_mcp_running():
@@ -421,10 +560,7 @@ with tab1:
                 st.error(f"LLM failed: {e}")
 
 with tab2:
-    st.subheader("Manual Tool Testing")
-    st.caption("Call individual MCP tools directly, without the LLM")
-
-    st.markdown("Work in Progress")
+    render_manual_tools_tab()
 
             
 

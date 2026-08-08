@@ -49,6 +49,7 @@ mcp = FastMCP(
 
 @mcp.tool()
 def search_track(query: str, limit: int = 5) -> list[dict]:
+    """Search Spotify's public catalog for tracks matching a song name, artist, album, or general keywords."""
 
     sp = get_spotify_client()
     results = sp.search(q=query, type="track", limit=limit)
@@ -70,7 +71,8 @@ def search_track(query: str, limit: int = 5) -> list[dict]:
 
 @mcp.tool()
 def get_top_tracks(time_range: str = "medium_term", limit: int = 10) -> list[dict]:
-
+    """Get the current user's most-listened-to tracks from their personal Spotify listening history."""
+    
     sp = get_spotify_client()
 
     results = sp.current_user_top_tracks(limit=limit, time_range=time_range)
@@ -103,7 +105,7 @@ def _find_artist(sp: spotipy.Spotify, artist_name: str) -> dict | None:
 
 @mcp.tool()
 def get_artist_info(artist_name: str) -> dict:
-    """Look up an artist's genres, popularity, follower count, and images."""
+    """Look up an artist"""
     sp = get_spotify_client()
     artist = _find_artist(sp, artist_name)
  
